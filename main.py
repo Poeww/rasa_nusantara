@@ -19,6 +19,7 @@ from objects.cinema import create_cinema
 from objects.vegetation import create_vegetation
 from objects.lamp import create_lamps
 from objects.culinary import create_culinary
+from objects.decoration import create_decoration
 
 from systems.camera import CameraController
 from systems.animation import WaterAnimation
@@ -30,12 +31,12 @@ class Application:
         self.configure_keymaps()
 
         self.fig = plt.figure(
-            figsize=(14, 9),
+            figsize=(15, 9),
             facecolor=C["background"]
         )
 
         self.ax = self.fig.add_axes(
-            [0.02, 0.16, 0.96, 0.74],
+            [0.01, 0.12, 0.98, 0.77],
             projection="3d"
         )
 
@@ -51,10 +52,13 @@ class Application:
         self.labels = []
 
         self.transformed = False
+        self.show_labels = True
 
         self.build_scene()
 
         self.camera = CameraController(self.ax)
+
+        self.enlarge_view()
 
         self.scene.draw()
 
@@ -70,6 +74,9 @@ class Application:
             self.water
         )
 
+        if self.solar.show_energy:
+            self.solar.toggle_energy_paths()
+
         self.create_labels()
         self.create_interface()
         self.update_interface()
@@ -83,7 +90,7 @@ class Application:
     def configure_keymaps(self):
         custom_keys = {
             "n", "o", "p", "e",
-            "t", "r", " "
+            "t", "r", "l", " "
         }
 
         for key in plt.rcParams:
@@ -93,6 +100,14 @@ class Application:
                     for value in plt.rcParams[key]
                     if value not in custom_keys
                 ]
+
+
+    def enlarge_view(self):
+        self.ax.set_box_aspect(
+            (46, 46, 13),
+            zoom=1.05
+        )
+
 
 
     def build_scene(self):
@@ -105,6 +120,7 @@ class Application:
         self.lamps = create_lamps()
         self.culinary = create_culinary()
         self.energy_station = create_energy_station()
+        self.decoration = create_decoration()
 
         self.scene.add(
             self.environment,
@@ -115,6 +131,7 @@ class Application:
             self.vegetation,
             self.culinary,
             self.energy_station,
+            self.decoration,
             *self.lamps
         )
 
@@ -132,77 +149,74 @@ class Application:
         ]
 
 
-    def add_label(self, x, y, z, text, size=8):
+
+    def add_label(
+        self, x, y, z, text,
+        size=8, energy_label=False
+    ):
         label = self.ax.text(
             x, y, z,
             text,
             fontsize=size,
-            fontweight="bold",
+            fontweight="semibold",
             color=C["dark_wood"],
             ha="center",
-            va="center"
+            va="center",
+            zorder=10,
+            bbox=dict(
+                boxstyle="round,pad=0.3",
+                facecolor=C["background"],
+                edgecolor="none",
+                alpha=0.85
+            )
         )
 
-        self.labels.append(label)
+        self.labels.append(
+            (label, energy_label)
+        )
 
         return label
 
 
     def create_labels(self):
         self.cafe_label = self.add_label(
-            0, 0, 8.5,
-            "SOLAR CAFE",
-            size=10
+            0, 0, 9.0,
+            "Solar Cafe",
+            size=9
         )
 
         self.add_label(
-            -12, 13, 2.8,
-            "TIRTA POOL"
+            -12, 13, 3.2,
+            "Tirta Pool"
         )
 
         self.add_label(
-            12, 13, 7.5,
-            "KARAOKE PAVILION"
+            12, 13, 8.2,
+            "Karaoke Pavilion"
         )
 
         self.add_label(
-            12, -9.8, 6.7,
-            "OUTDOOR CINEMA"
+            12, -9.8, 7.2,
+            "Outdoor Cinema"
         )
 
         self.add_label(
-            8, 2, 2.7,
+            -12, -13, 5.2,
+            "Pasar Rasa Nusantara"
+        )
+
+        self.add_label(
+            8, 2, 3.0,
             "Controller",
-            size=7
+            size=7,
+            energy_label=True
         )
 
         self.add_label(
-            8, -1, 2.3,
+            8, -1, 2.5,
             "Battery",
-            size=7
-        )
-
-        self.add_label(
-            -17, -14.7, 2.72,
-            "GUDEG",
-            size=7
-        )
-
-        self.add_label(
-            -12, -14.7, 2.72,
-            "SATE",
-            size=7
-        )
-
-        self.add_label(
-            -7, -14.7, 2.72,
-            "JAMU",
-            size=7
-        )
-
-        self.add_label(
-            -12, -13, 4.8,
-            "PASAR RASA NUSANTARA"
+            size=7,
+            energy_label=True
         )
 
 
@@ -211,17 +225,15 @@ class Application:
             0.5, 0.955,
             TITLE,
             ha="center",
-            fontsize=24,
-            fontweight="bold",
-            color=C["dark_wood"]
+            fontsize=26,
+            fontweight="bold"
         )
 
         self.subtitle_text = self.fig.text(
             0.5, 0.925,
             SUBTITLE,
             ha="center",
-            fontsize=11,
-            color=C["dark_wood"]
+            fontsize=11
         )
 
         self.status_text = self.fig.text(
@@ -229,35 +241,64 @@ class Application:
             "",
             ha="center",
             fontsize=10,
-            fontweight="bold"
+            fontweight="medium"
         )
 
         self.help_text = self.fig.text(
-            0.5, 0.025,
-            "Drag: Orbit | Scroll: Zoom | "
-            "N: Day/Night | Space: Pause/Resume | "
-            "O/P: Projection | E: Energy | "
-            "T: Transform | R: Reset Camera",
+            0.5, 0.018,
+            "Drag: Orbit   |   Scroll: Zoom   |   "
+            "N: Day/Night   |   Space: Water   |   "
+            "O/P: Projection   |   E: Energy   |   "
+            "L: Labels   |   T: Transform   |   R: Reset",
             ha="center",
             fontsize=8
         )
 
         button_specs = [
-            ("night", "Night Mode", self.toggle_night),
-            ("animation", "Pause Water", self.toggle_animation),
-            ("projection", "Perspective", self.toggle_projection),
-            ("energy", "Hide Energy", self.toggle_energy),
-            ("transform", "Transform", self.toggle_transform),
-            ("reset", "Reset Camera", self.reset_camera)
+            (
+                "night",
+                "Night Mode",
+                self.toggle_night
+            ),
+            (
+                "animation",
+                "Pause Water",
+                self.toggle_animation
+            ),
+            (
+                "projection",
+                "Perspective",
+                self.toggle_projection
+            ),
+            (
+                "energy",
+                "Show Energy",
+                self.toggle_energy
+            ),
+            (
+                "labels",
+                "Hide Labels",
+                self.toggle_labels
+            ),
+            (
+                "transform",
+                "Transform",
+                self.toggle_transform
+            ),
+            (
+                "reset",
+                "Reset Camera",
+                self.reset_camera
+            )
         ]
 
         for index, spec in enumerate(button_specs):
             key, text, callback = spec
 
             button_ax = self.fig.add_axes([
-                0.065 + index * 0.147,
-                0.075,
-                0.135,
+                0.035 + index * 0.134,
+                0.055,
+                0.125,
                 0.045
             ])
 
@@ -269,7 +310,10 @@ class Application:
             )
 
             button.label.set_fontsize(9)
-            button.label.set_fontweight("bold")
+            button.label.set_fontweight("medium")
+
+            for spine in button_ax.spines.values():
+                spine.set_visible(False)
 
             button.on_clicked(callback)
 
@@ -279,32 +323,27 @@ class Application:
     def update_interface(self):
         night = self.solar.night
 
-        mode = "NIGHT" if night else "DAY"
+        mode = "Night" if night else "Day"
 
         projection = (
-            "ORTHOGRAPHIC"
+            "Orthographic"
             if self.camera.projection == "ortho"
-            else "PERSPECTIVE"
+            else "Perspective"
         )
 
         water_state = (
-            "RUNNING"
+            "Running"
             if self.water.running
-            else "PAUSED"
+            else "Paused"
         )
 
         lamp_count = self.solar.count_active_lamps()
 
-        transform_state = (
-            "ON" if self.transformed else "OFF"
-        )
-
         self.status_text.set_text(
-            f"MODE: {mode}  |  "
-            f"LAMPS: {lamp_count}/4  |  "
-            f"CAMERA: {projection}  |  "
-            f"WATER: {water_state}  |  "
-            f"TRANSFORM: {transform_state}"
+            f"Mode: {mode}    |    "
+            f"Lamps: {lamp_count}/4    |    "
+            f"Camera: {projection}    |    "
+            f"Water: {water_state}"
         )
 
         text_color = (
@@ -313,14 +352,60 @@ class Application:
             else C["dark_wood"]
         )
 
+        background = (
+            C["night"]
+            if night
+            else C["background"]
+        )
+
+        button_color = (
+            "#34465D"
+            if night
+            else "#D9C8AC"
+        )
+
+        hover_color = (
+            "#465D78"
+            if night
+            else "#C8B391"
+        )
+
         for text in [
             self.title_text,
             self.subtitle_text,
             self.status_text,
-            self.help_text,
-            *self.labels
+            self.help_text
         ]:
             text.set_color(text_color)
+
+        for label, energy_label in self.labels:
+            label.set_color(text_color)
+
+            label.get_bbox_patch().set_facecolor(
+                background
+            )
+
+            visible = self.show_labels
+
+            if energy_label:
+                visible = (
+                    visible
+                    and self.solar.show_energy
+                )
+
+            label.set_visible(visible)
+
+        for button in self.buttons.values():
+            button.color = button_color
+            button.hovercolor = hover_color
+
+            button.ax.set_facecolor(
+                button_color
+            )
+
+            button.label.set_color(
+                text_color
+            )
 
         self.buttons["night"].label.set_text(
             "Day Mode" if night else "Night Mode"
@@ -344,6 +429,12 @@ class Application:
             else "Show Energy"
         )
 
+        self.buttons["labels"].label.set_text(
+            "Hide Labels"
+            if self.show_labels
+            else "Show Labels"
+        )
+
         self.buttons["transform"].label.set_text(
             "Undo Transform"
             if self.transformed
@@ -355,25 +446,26 @@ class Application:
 
     def toggle_night(self, event=None):
         self.solar.toggle_day_night()
-
         self.update_interface()
 
 
     def toggle_animation(self, event=None):
         self.water.toggle()
-
         self.update_interface()
 
 
     def toggle_projection(self, event=None):
         self.camera.toggle_projection()
-
         self.update_interface()
 
 
     def toggle_energy(self, event=None):
         self.solar.toggle_energy_paths()
+        self.update_interface()
 
+
+    def toggle_labels(self, event=None):
+        self.show_labels = not self.show_labels
         self.update_interface()
 
 
@@ -427,39 +519,25 @@ class Application:
             ):
                 tree.scale = original_scale
 
-        self.cafe.draw(
-            self.ax,
-            brightness=self.scene.brightness
-        )
-
-        self.vegetation.draw(
-            self.ax,
-            brightness=self.scene.brightness
-        )
+        self.solar.apply_ground_light()
 
         x, y, z = self.cafe.position
 
         self.cafe_label.set_position((x, y))
+
         self.cafe_label.set_3d_properties(
-            z + 8.5,
+            z + 9.0,
             zdir="z"
         )
 
         self.solar.update_energy_paths()
-
-        for line in self.solar.lines:
-            line.set_color(
-                C["lamp_on"]
-                if self.solar.night
-                else "#E8B45B"
-            )
 
         self.update_interface()
 
 
     def reset_camera(self, event=None):
         self.camera.reset()
-
+        self.enlarge_view()
         self.update_interface()
 
 
@@ -483,6 +561,9 @@ class Application:
         elif key == "e":
             self.toggle_energy()
 
+        elif key == "l":
+            self.toggle_labels()
+
         elif key == "t":
             self.toggle_transform()
 
@@ -492,7 +573,6 @@ class Application:
 
     def run(self):
         self.water.start()
-
         plt.show()
 
 

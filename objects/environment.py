@@ -8,18 +8,26 @@ from core.primitives import box, roof
 def create_ground():
     ground = Node("Ground")
 
-    ground.add(
-        box(
-            AREA_SIZE, AREA_SIZE, 0.8,
-            C["soil"],
-            position=(0, 0, -0.9)
-        ),
-        box(
-            AREA_SIZE, AREA_SIZE, 0.1,
-            C["grass"],
-            position=(0, 0, -0.1)
-        )
-    )
+    tile_size = 4
+    half_area = AREA_SIZE / 2
+
+    for x in range(11):
+        for y in range(11):
+            px = -half_area + tile_size / 2 + x * tile_size
+            py = -half_area + tile_size / 2 + y * tile_size
+
+            ground.add(
+                box(
+                    tile_size, tile_size, 0.8,
+                    C["soil"],
+                    position=(px, py, -0.9)
+                ),
+                box(
+                    tile_size, tile_size, 0.1,
+                    C["grass"],
+                    position=(px, py, -0.1)
+                )
+            )
 
     return ground
 

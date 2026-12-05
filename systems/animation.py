@@ -3,7 +3,6 @@ import numpy as np
 
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import to_rgb
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from config import COLORS as C
 from objects.pool import create_water_grid
@@ -24,8 +23,73 @@ class WaterAnimation:
         self.night = False
 
         self.faces = self.create_faces()
-        self.artist = None
+
         self.animation = None
+        self.artist = None
+
+        self.original_set_verts = None
+        self.original_set_facecolor = None
+
+        self.static_polygons = []
+        self.static_colors = []
+
+        self.connect_scene()
+        self.draw()
+
+
+    def connect_scene(self):
+        if not self.ax.collections:
+            raise RuntimeError(
+                "Draw the scene before creating water animation."
+            )
+
+        self.artist = self.ax.collections[0]
+
+        self.original_set_verts = self.artist.set_verts
+
+        self.original_set_facecolor = (
+            self.artist.set_facecolor
+        )
+
+        self.static_polygons = [
+            np.asarray(polygon, dtype=float).copy()
+            for polygon in self.artist._vec[:3].T[
+                self.artist._segslices[0]
+            ][None, :]
+        ]
+
+        self.static_polygons = [
+            self.artist._vec[:3, segment].T.copy()
+            for segment in self.artist._segslices
+        ]
+
+        self.static_colors = np.asarray(
+            self.artist._facecolor3d
+        ).copy()
+
+        self.artist.set_verts = (
+            self.update_static_vertices
+        )
+
+        self.artist.set_facecolor = (
+            self.update_static_colors
+        )
+
+
+    def update_static_vertices(
+        self, polygons, closed=True
+    ):
+        self.static_polygons = [
+            np.asarray(polygon, dtype=float)
+            for polygon in polygons
+        ]
+
+
+    def update_static_colors(self, colors):
+        self.static_colors = np.asarray(
+            colors,
+            dtype=float
+        )
 
         self.draw()
 
@@ -96,7 +160,7 @@ class WaterAnimation:
             1
         )
 
-        intensity = 0.5 + 0.5 * diffuse
+        intensity = 0.55 + 0.45 * diffuse
 
         brightness = 0.45 if self.night else 1.0
 
@@ -109,6 +173,24 @@ class WaterAnimation:
         return np.clip(colors, 0, 1)
 
 
+    def to_rgba(self, colors):
+        colors = np.asarray(
+            colors,
+            dtype=float
+        )
+
+        if colors.shape[1] == 3:
+            alpha = np.ones(
+                (len(colors), 1)
+            )
+
+            colors = np.hstack(
+                (colors, alpha)
+            )
+
+        return colors
+
+
     def draw(self):
         Z = self.calculate_wave()
 
@@ -118,26 +200,29 @@ class WaterAnimation:
             Z.ravel()
         ))
 
-        polygons = vertices[self.faces]
+        water_polygons = vertices[self.faces]
 
-        colors = self.calculate_colors(
-            polygons
+        water_colors = self.calculate_colors(
+            water_polygons
         )
 
-        if self.artist is None:
-            self.artist = Poly3DCollection(
-                polygons,
-                facecolors=colors,
-                edgecolors="none"
-            )
+        all_polygons = (
+            self.static_polygons
+            + list(water_polygons)
+        )
 
-            self.ax.add_collection3d(
-                self.artist
-            )
+        all_colors = np.vstack((
+            self.to_rgba(self.static_colors),
+            self.to_rgba(water_colors)
+        ))
 
-        else:
-            self.artist.set_verts(polygons)
-            self.artist.set_facecolor(colors)
+        self.original_set_verts(
+            all_polygons
+        )
+
+        self.original_set_facecolor(
+            all_colors
+        )
 
 
     def update(self, frame):
