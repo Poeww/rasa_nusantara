@@ -5,6 +5,7 @@ from config import COLORS as C, POSITIONS
 
 from core.scene import Node
 from core.primitives import box, cylinder, custom_mesh
+from objects.food import add_cafe_food
 
 
 def create_roof_mesh(
@@ -333,6 +334,8 @@ def create_table(position):
             angle=0
         )
     )
+
+    add_cafe_food(table)
 
     return table
 

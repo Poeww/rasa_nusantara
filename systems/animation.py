@@ -1,96 +1,30 @@
-
 import numpy as np
 
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import to_rgb
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-from config import COLORS as C
 from objects.pool import create_water_grid
 
 
 class WaterAnimation:
+    """Animate a separate water collection so static scene geometry is reused."""
+
     def __init__(self, fig, ax):
         self.fig = fig
         self.ax = ax
 
         self.X, self.Y, self.height = create_water_grid()
-
         self.time = 0.0
-        self.dt = 0.1
-        self.period = 10.0
-
+        self.dt = 0.05
         self.running = True
         self.night = False
 
         self.faces = self.create_faces()
-
         self.animation = None
         self.artist = None
 
-        self.original_set_verts = None
-        self.original_set_facecolor = None
-
-        self.static_polygons = []
-        self.static_colors = []
-
-        self.connect_scene()
-        self.draw()
-
-
-    def connect_scene(self):
-        if not self.ax.collections:
-            raise RuntimeError(
-                "Draw the scene before creating water animation."
-            )
-
-        self.artist = self.ax.collections[0]
-
-        self.original_set_verts = self.artist.set_verts
-
-        self.original_set_facecolor = (
-            self.artist.set_facecolor
-        )
-
-        self.static_polygons = [
-            np.asarray(polygon, dtype=float).copy()
-            for polygon in self.artist._vec[:3].T[
-                self.artist._segslices[0]
-            ][None, :]
-        ]
-
-        self.static_polygons = [
-            self.artist._vec[:3, segment].T.copy()
-            for segment in self.artist._segslices
-        ]
-
-        self.static_colors = np.asarray(
-            self.artist._facecolor3d
-        ).copy()
-
-        self.artist.set_verts = (
-            self.update_static_vertices
-        )
-
-        self.artist.set_facecolor = (
-            self.update_static_colors
-        )
-
-
-    def update_static_vertices(
-        self, polygons, closed=True
-    ):
-        self.static_polygons = [
-            np.asarray(polygon, dtype=float)
-            for polygon in polygons
-        ]
-
-
-    def update_static_colors(self, colors):
-        self.static_colors = np.asarray(
-            colors,
-            dtype=float
-        )
-
+        self.create_artist()
         self.draw()
 
 
@@ -111,30 +45,33 @@ class WaterAnimation:
         return np.array(faces)
 
 
+    def create_artist(self):
+        self.artist = Poly3DCollection(
+            [],
+            facecolors=[],
+            edgecolors="#A8F1F5",
+            linewidths=0.18,
+            alpha=0.96,
+            zsort="average",
+            antialiased=True
+        )
+
+        self.artist.set_zorder(4)
+        self.ax.add_collection3d(self.artist)
+
+
     def calculate_wave(self):
-        phase = (
-            2 * np.pi * self.time / self.period
+        return (
+            self.height
+            + 0.07 * np.sin(2.0 * self.X - 2.0 * self.time)
+            + 0.04 * np.cos(2.5 * self.Y - 3.0 * self.time)
         )
-
-        wave_x = 0.035 * np.sin(
-            2.0 * self.X - 4 * phase
-        )
-
-        wave_y = 0.025 * np.cos(
-            2.2 * self.Y - 3 * phase
-        )
-
-        return self.height + wave_x + wave_y
 
 
     def calculate_colors(self, polygons):
-        base_color = np.array(
-            to_rgb(C["water"])
-        )
-
         normals = np.cross(
             polygons[:, 1] - polygons[:, 0],
-            polygons[:, 2] - polygons[:, 0]
+            polygons[:, 3] - polygons[:, 0]
         )
 
         lengths = np.linalg.norm(
@@ -148,89 +85,65 @@ class WaterAnimation:
             1e-8
         )
 
-        light = np.array(
-            [-1.0, -1.0, 2.0]
+        slope = np.hypot(
+            normals[:, 0],
+            normals[:, 1]
         )
 
-        light /= np.linalg.norm(light)
+        height_delta = (
+            polygons[:, :, 2].mean(axis=1)
+            - self.height
+        )
 
-        diffuse = np.clip(
-            normals @ light,
+        height_mix = np.clip(
+            0.5 + height_delta / 0.22,
             0,
             1
         )
 
-        intensity = 0.55 + 0.45 * diffuse
+        slope_mix = np.clip(
+            slope * 1.5,
+            0,
+            1
+        )
 
-        brightness = 0.45 if self.night else 1.0
+        mix = np.clip(
+            0.68 * height_mix + 0.32 * slope_mix,
+            0,
+            1
+        )[:, None]
+
+        dark = np.asarray(to_rgb("#16769D"))
+        light = np.asarray(to_rgb("#91E6EF"))
 
         colors = (
-            base_color[None, :]
-            * intensity[:, None]
-            * brightness
+            dark[None, :] * (1 - mix)
+            + light[None, :] * mix
         )
+
+        if self.night:
+            colors = colors * 0.48 + np.array([0.0, 0.004, 0.012])
 
         return np.clip(colors, 0, 1)
 
 
-    def to_rgba(self, colors):
-        colors = np.asarray(
-            colors,
-            dtype=float
-        )
-
-        if colors.shape[1] == 3:
-            alpha = np.ones(
-                (len(colors), 1)
-            )
-
-            colors = np.hstack(
-                (colors, alpha)
-            )
-
-        return colors
-
-
     def draw(self):
-        Z = self.calculate_wave()
+        z = self.calculate_wave()
 
         vertices = np.column_stack((
             self.X.ravel(),
             self.Y.ravel(),
-            Z.ravel()
+            z.ravel()
         ))
 
-        water_polygons = vertices[self.faces]
-
-        water_colors = self.calculate_colors(
-            water_polygons
-        )
-
-        all_polygons = (
-            self.static_polygons
-            + list(water_polygons)
-        )
-
-        all_colors = np.vstack((
-            self.to_rgba(self.static_colors),
-            self.to_rgba(water_colors)
-        ))
-
-        self.original_set_verts(
-            all_polygons
-        )
-
-        self.original_set_facecolor(
-            all_colors
-        )
+        polygons = vertices[self.faces]
+        self.artist.set_verts(polygons)
+        self.artist.set_facecolor(self.calculate_colors(polygons))
 
 
     def update(self, frame):
         if self.running:
-            self.time = (
-                self.time + self.dt
-            ) % self.period
-
+            self.time += self.dt
             self.draw()
 
         return (self.artist,)
@@ -259,13 +172,10 @@ class WaterAnimation:
 
     def toggle(self):
         self.running = not self.running
-
         return self.running
 
 
     def set_night(self, enabled):
         self.night = bool(enabled)
-
         self.draw()
-
         self.fig.canvas.draw_idle()

@@ -39,37 +39,31 @@ class Mesh:
         )
 
         if self.emissive:
-            return [base_color] * len(polygons)
+            return np.broadcast_to(base_color, (len(polygons), 3)).copy()
 
-        colors = []
+        if not polygons:
+            return np.empty((0, 3), dtype=float)
 
-        for polygon in polygons:
-            normal = np.cross(
-                polygon[1] - polygon[0],
-                polygon[2] - polygon[0]
-            )
+        # Faces in one mesh may mix triangles and quads; the first three
+        # points provide the face normal without padding ragged arrays.
+        polygon_array = np.asarray(
+            [polygon[:3] for polygon in polygons],
+            dtype=float
+        )
+        normals = np.cross(
+            polygon_array[:, 1] - polygon_array[:, 0],
+            polygon_array[:, 2] - polygon_array[:, 0]
+        )
+        lengths = np.linalg.norm(normals, axis=1)
+        normals /= np.maximum(lengths[:, None], 1e-12)
+        diffuse = np.clip(normals @ LIGHT_DIRECTION, 0, 1)
+        intensity = 0.55 + 0.45 * diffuse
 
-            length = np.linalg.norm(normal)
-
-            if length > 0:
-                normal /= length
-
-            diffuse = max(
-                np.dot(normal, LIGHT_DIRECTION),
-                0
-            )
-
-            intensity = 0.55 + 0.45 * diffuse
-
-            color = np.clip(
-                base_color * intensity * brightness,
-                0,
-                1
-            )
-
-            colors.append(color)
-
-        return colors
+        return np.clip(
+            base_color[None, :] * intensity[:, None] * brightness,
+            0,
+            1
+        )
 
 
     def get_geometry(self, matrix, brightness=1.0):

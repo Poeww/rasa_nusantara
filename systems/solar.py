@@ -8,6 +8,14 @@ from core.primitives import box
 from core.transformations import transform_vertices
 
 
+AMBIENT_BRIGHTNESS = 0.45
+DECORATIVE_INTENSITY = 0.12
+DECORATIVE_RADIUS = 0.8
+MAIN_LAMP_INTENSITY = 0.35
+MAIN_LAMP_RADIUS = 2.5
+MAX_LIGHT_ACCUMULATION = 0.25
+
+
 def create_controller():
     controller = Node(
         "Solar Controller",
@@ -109,6 +117,7 @@ class SolarSystem:
 
         self.lines = []
         self.glows = []
+        self.decorative_lights = None
 
         self.ax.computed_zorder = False
 
@@ -215,9 +224,9 @@ class SolarSystem:
                 [x],
                 [y],
                 [z + 3.6],
-                s=650,
+                s=260,
                 color=C["lamp_on"],
-                alpha=0.12,
+                alpha=0.10,
                 edgecolors="none",
                 depthshade=False,
                 zorder=6
@@ -227,9 +236,9 @@ class SolarSystem:
                 [x],
                 [y],
                 [z + 3.6],
-                s=180,
+                s=72,
                 color="#FFE8A3",
-                alpha=0.22,
+                alpha=0.12,
                 edgecolors="none",
                 depthshade=False,
                 zorder=7
@@ -262,13 +271,8 @@ class SolarSystem:
                 for polygon in polygons
             ])
 
-            light_color = np.array([
-                1.0, 0.78, 0.35
-            ])
-
-            illumination = np.zeros(
-                len(centers)
-            )
+            main_illumination = np.zeros(len(centers))
+            decorative_illumination = np.zeros(len(centers))
 
             for lamp in self.lamps:
                 x, y, z = lamp.position
@@ -279,19 +283,56 @@ class SolarSystem:
                     + (centers[:, 2] - 1.5) ** 2
                 )
 
-                strength = (
-                    0.45
-                    * np.exp(
-                        -(distance / 2.8) ** 2
-                    )
+                main_illumination += MAIN_LAMP_INTENSITY * np.exp(
+                    -(distance / MAIN_LAMP_RADIUS) ** 2
                 )
 
-                illumination += strength
+            # Decorative bulbs brighten nearby terrain, fence pieces, and
+            # building faces without changing the four-lamp PLTS indicator.
+            if self.decorative_lights is not None:
+                for bulb in self.decorative_lights.bulbs:
+                    x, y, z = bulb.position
+                    distance = np.sqrt(
+                        (centers[:, 0] - x) ** 2
+                        + (centers[:, 1] - y) ** 2
+                        + (centers[:, 2] - z) ** 2
+                    )
+                    decorative_illumination += DECORATIVE_INTENSITY * np.exp(
+                        -(distance / DECORATIVE_RADIUS) ** 2
+                    )
+
+            # Preserve the bulb cores while lighting nearby material surfaces.
+            emissive_faces = []
+
+            def collect_emissive_flags(node):
+                if node.mesh is not None:
+                    emissive_faces.extend(
+                        [bool(node.mesh.emissive)] * len(node.mesh.faces)
+                    )
+                for child in node.children:
+                    collect_emissive_flags(child)
+
+            collect_emissive_flags(self.scene.root)
+            emissive_faces = np.asarray(emissive_faces, dtype=bool)
+
+            decorative_illumination = np.clip(
+                decorative_illumination,
+                0,
+                0.06
+            )
+            illumination = np.clip(
+                main_illumination + decorative_illumination,
+                0,
+                MAX_LIGHT_ACCUMULATION
+            )
+            illumination[emissive_faces] = 0
+
+            # A restrained warm multiplier brightens each material without
+            # washing its original hue into yellow.
+            warm_gain = np.array([1.0, 0.92, 0.78])
 
             colors = np.clip(
-                colors
-                + illumination[:, None]
-                * light_color,
+                colors * (1 + illumination[:, None] * warm_gain),
                 0,
                 1
             )
@@ -316,7 +357,7 @@ class SolarSystem:
             lamp.set_power(self.night)
 
         self.scene.brightness = (
-            0.42 if self.night else 1.0
+            AMBIENT_BRIGHTNESS if self.night else 1.0
         )
 
         self.apply_ground_light()
@@ -342,7 +383,6 @@ class SolarSystem:
             line.set_visible(self.show_energy)
 
         self.fig.canvas.draw_idle()
-
 
     def count_active_lamps(self):
         return sum(

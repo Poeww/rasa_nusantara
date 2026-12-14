@@ -3,6 +3,7 @@ from config import COLORS as C
 
 from core.scene import Node
 from core.primitives import box, roof, cylinder, sphere
+from objects.food import create_gudeg_plate
 
 
 def create_stall_structure(roof_color):
@@ -62,23 +63,7 @@ def create_gudeg_display():
     display = Node("Gudeg Display")
 
     for x in [-1.0, 0, 1.0]:
-        display.add(
-            cylinder(
-                0.3, 0.25,
-                "#785238",
-                position=(x, -1.3, 1.45)
-            ),
-            cylinder(
-                0.33, 0.07,
-                "#B98C61",
-                position=(x, -1.3, 1.7)
-            ),
-            sphere(
-                0.08,
-                C["dark_wood"],
-                position=(x, -1.3, 1.82)
-            )
-        )
+        display.add(create_gudeg_plate((x, -1.3, 1.45)))
 
     return display
 
@@ -109,14 +94,18 @@ def create_sate_display():
             )
         )
 
-        for y in [-1.5, -1.3, -1.1]:
+        for y in [-1.56, -1.36, -1.16, -0.96]:
             display.add(
                 box(
-                    0.17, 0.16, 0.13,
+                    0.22, 0.18, 0.16,
                     "#925332",
                     position=(x, y, 1.7)
                 )
             )
+
+    for x in [-0.8, -0.4, 0, 0.4, 0.8]:
+        display.add(sphere(.08, "#55483F", segments=8, rings=5,
+                           position=(x, -1.3, 1.74)))
 
     return display
 
@@ -162,10 +151,25 @@ def create_stall(name, position, roof_color, display):
         position=position
     )
 
-    stall.add(
-        create_stall_structure(roof_color),
-        display
-    )
+    structure = create_stall_structure(roof_color)
+    stall.add(structure, display)
+    # Eight alternating cloth panels make a light striped market awning.
+    stripe_colors = {
+        "Gudeg Stall": ("#B83B3B", C["cream"]),
+        "Sate Stall": ("#E4B834", C["cream"]),
+        "Jamu Stall": ("#557B4E", C["cream"])
+    }[name]
+    for i in range(8):
+        structure.add(box(.52, 3.5, .09, stripe_colors[i % 2],
+                          position=(-1.82 + i * .52, -.18, 3.45)))
+    structure.add(box(2.7, .12, .45, C["cream"], position=(0, -1.82, 2.48)))
+    lantern_colors = ("#B83B3B", "#E4B834")
+    for index, x in enumerate((-1.65,1.65)):
+        structure.add(box(.12,.12,.35,C["dark_wood"],position=(x,-1.55,2.0)),
+                      box(.27,.28,.34,lantern_colors[index],position=(x,-1.72,1.62)),
+                      box(.31,.32,.07,C["cream"],position=(x,-1.72,1.59)),
+                      box(.31,.32,.07,C["dark_wood"],position=(x,-1.72,1.96)))
+    # Sign lettering is added in the 2D/3D annotation layer by Application.
 
     return stall
 

@@ -58,11 +58,11 @@ def create_flower_bed(position):
 
     bed.add(
         box(
-            3.2, 1.2, 0.25,
+            3.0, 1.0, 0.25,
             C["stone"]
         ),
         box(
-            3.0, 1.0, 0.1,
+            2.8, 0.8, 0.1,
             C["soil"],
             position=(0, 0, 0.25)
         )
@@ -182,25 +182,25 @@ def create_stepping_stones():
 
 def create_fence():
     fence = Node("Wooden Fence")
-
-    for x in range(-20, 21, 4):
-        fence.add(
-            box(
-                0.22, 0.22, 1.3,
-                C["dark_wood"],
-                position=(x, 21, 0)
-            )
-        )
-
-    for x in range(-18, 19, 4):
-        for z in [0.45, 0.95]:
-            fence.add(
-                box(
-                    4, 0.12, 0.16,
-                    C["wood"],
-                    position=(x, 21, z)
-                )
-            )
+    # Posts at 2-unit intervals around all four edges. Keep a 6-unit entry gap.
+    for y in (-21, 21):
+        for x in range(-21, 22, 2):
+            if y == -21 and abs(x) < 3:
+                continue
+            fence.add(box(.22, .22, 1.2, C["dark_wood"], position=(x, y, 0)))
+    for x in (-21, 21):
+        for y in range(-21, 22, 2):
+            fence.add(box(.22, .22, 1.2, C["dark_wood"], position=(x, y, 0)))
+    for y in (-21, 21):
+        for x in range(-20, 21, 2):
+            if y == -21 and abs(x + 1) < 3:
+                continue
+            for z in (.38, .82):
+                fence.add(box(2, .12, .14, C["wood"], position=(x, y, z)))
+    for x in (-21, 21):
+        for y in range(-20, 21, 2):
+            for z in (.38, .82):
+                fence.add(box(.12, 2, .14, C["wood"], position=(x, y, z)))
 
     return fence
 
@@ -225,8 +225,10 @@ def create_decoration():
         (-20, -7, 0),
         (20, 8, 0),
         (20, -7, 0),
-        (-5, 19, 0),
-        (5, 19, 0)
+        (-20, 20, 0),
+        (20, 20, 0),
+        (-20, -20, 0),
+        (20, -20, 0)
     ]
 
     for position in shrub_positions:
@@ -236,11 +238,11 @@ def create_decoration():
 
     decoration.add(
         create_garden_bench(
-            (-15, 2, 0),
+            (-18, 3, 0),
             angle=90
         ),
         create_garden_bench(
-            (15, 2, 0),
+            (18, 3, 0),
             angle=-90
         ),
         create_stepping_stones(),

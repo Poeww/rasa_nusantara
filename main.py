@@ -1,5 +1,6 @@
 
 import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from matplotlib.widgets import Button
 
@@ -20,6 +21,7 @@ from objects.vegetation import create_vegetation
 from objects.lamp import create_lamps
 from objects.culinary import create_culinary
 from objects.decoration import create_decoration
+from objects.ornaments import create_site_ornaments, DecorativeLights
 
 from systems.camera import CameraController
 from systems.animation import WaterAnimation
@@ -36,7 +38,7 @@ class Application:
         )
 
         self.ax = self.fig.add_axes(
-            [0.01, 0.12, 0.98, 0.77],
+            [0.035, 0.16, 0.93, 0.72],
             projection="3d"
         )
 
@@ -53,14 +55,15 @@ class Application:
 
         self.transformed = False
         self.show_labels = True
+        self.is_fullscreen = False
 
         self.build_scene()
 
         self.camera = CameraController(self.ax)
-
         self.enlarge_view()
 
         self.scene.draw()
+        self.decorative_lights.attach_glow(self.ax)
 
         self.water = WaterAnimation(
             self.fig,
@@ -73,9 +76,12 @@ class Application:
             self.lamps,
             self.water
         )
+        self.solar.decorative_lights = self.decorative_lights
 
         if self.solar.show_energy:
             self.solar.toggle_energy_paths()
+
+        self.create_screen_overlays()
 
         self.create_labels()
         self.create_interface()
@@ -88,6 +94,10 @@ class Application:
 
 
     def configure_keymaps(self):
+        # Matplotlib's navigation toolbar otherwise occupies the same narrow
+        # bottom strip as the in-scene controls, especially in fullscreen.
+        plt.rcParams["toolbar"] = "None"
+
         custom_keys = {
             "n", "o", "p", "e",
             "t", "r", "l", " "
@@ -105,9 +115,8 @@ class Application:
     def enlarge_view(self):
         self.ax.set_box_aspect(
             (46, 46, 13),
-            zoom=1.05
+            zoom=1.35
         )
-
 
 
     def build_scene(self):
@@ -121,6 +130,8 @@ class Application:
         self.culinary = create_culinary()
         self.energy_station = create_energy_station()
         self.decoration = create_decoration()
+        self.ornaments = create_site_ornaments()
+        self.decorative_lights = DecorativeLights()
 
         self.scene.add(
             self.environment,
@@ -132,9 +143,10 @@ class Application:
             self.culinary,
             self.energy_station,
             self.decoration,
+            self.ornaments,
+            self.decorative_lights,
             *self.lamps
         )
-
         self.original_cafe_position = tuple(
             self.cafe.position
         )
@@ -152,8 +164,11 @@ class Application:
 
     def add_label(
         self, x, y, z, text,
-        size=8, energy_label=False
+        size=8, energy_label=False, background=True, zdir="z"
     ):
+        label_args = {}
+        if zdir != "z":
+            label_args["zdir"] = zdir
         label = self.ax.text(
             x, y, z,
             text,
@@ -163,12 +178,13 @@ class Application:
             ha="center",
             va="center",
             zorder=10,
-            bbox=dict(
+            bbox=(dict(
                 boxstyle="round,pad=0.3",
                 facecolor=C["background"],
                 edgecolor="none",
                 alpha=0.85
-            )
+            ) if background else None),
+            **label_args
         )
 
         self.labels.append(
@@ -205,20 +221,50 @@ class Application:
             "Pasar Rasa Nusantara"
         )
 
-        self.add_label(
-            8, 2, 3.0,
-            "Controller",
-            size=7,
-            energy_label=True
-        )
+        # Text sits directly on physical signs and name boards.
+        self.add_label(-17, -14.83, 2.68, "GUDEG", size=6,
+                       background=False)
+        self.add_label(-12, -14.83, 2.68, "SATE", size=6,
+                       background=False)
+        self.add_label(-7, -14.83, 2.68, "JAMU", size=6,
+                       background=False)
 
-        self.add_label(
-            8, -1, 2.5,
-            "Battery",
-            size=7,
-            energy_label=True
-        )
 
+    def create_screen_overlays(self):
+        # Keep the sunset's layers separate so the combined park collection's
+        # average-depth sorting cannot paint the screen surface over the art.
+        screen_art = self.ornaments.find("Sunset Screen Art")
+        if screen_art is None:
+            return
+        self.screen_artists = []
+        for index, layer in enumerate(screen_art.children):
+            polygons, colors = layer.collect_geometry(self.scene.brightness)
+            artist = Poly3DCollection(polygons, facecolors=colors,
+                                      edgecolors="none", zsort="average")
+            artist.set_zorder(10 + index)
+            self.ax.add_collection3d(artist)
+            self.screen_artists.append(artist)
+
+        lettering = self.environment.find("Gate Lettering")
+        polygons, colors = lettering.collect_geometry(self.scene.brightness)
+        self.gate_sign_artist = Poly3DCollection(polygons, facecolors=colors,
+                                                 edgecolors="none", zsort="average")
+        self.gate_sign_artist.set_zorder(18)
+        self.ax.add_collection3d(self.gate_sign_artist)
+
+        tv = self.karaoke.find("Karaoke TV")
+        self.tv_artists = []
+        zorder = 20
+        for panel in tv.children:
+            if panel.name not in ("TV Screen", "Karaoke Lyric"):
+                continue
+            polygons, colors = panel.collect_geometry(self.scene.brightness)
+            artist = Poly3DCollection(polygons, facecolors=colors,
+                                      edgecolors="none", zsort="average")
+            artist.set_zorder(zorder)
+            self.ax.add_collection3d(artist)
+            self.tv_artists.append(artist)
+            zorder += 1
 
     def create_interface(self):
         self.title_text = self.fig.text(
@@ -245,11 +291,12 @@ class Application:
         )
 
         self.help_text = self.fig.text(
-            0.5, 0.018,
+            0.5, 0.035,
             "Drag: Orbit   |   Scroll: Zoom   |   "
             "N: Day/Night   |   Space: Water   |   "
             "O/P: Projection   |   E: Energy   |   "
-            "L: Labels   |   T: Transform   |   R: Reset",
+            "L: Labels   |   T: Transform   |   R: Reset   |   "
+            "F11: Fullscreen   |   Esc: Exit",
             ha="center",
             fontsize=8
         )
@@ -296,9 +343,9 @@ class Application:
             key, text, callback = spec
 
             button_ax = self.fig.add_axes([
-                0.035 + index * 0.134,
-                0.055,
-                0.125,
+                0.10 + index * 0.125,
+                0.085,
+                0.115,
                 0.045
             ])
 
@@ -381,9 +428,8 @@ class Application:
         for label, energy_label in self.labels:
             label.set_color(text_color)
 
-            label.get_bbox_patch().set_facecolor(
-                background
-            )
+            if label.get_bbox_patch() is not None:
+                label.get_bbox_patch().set_facecolor(background)
 
             visible = self.show_labels
 
@@ -445,7 +491,9 @@ class Application:
 
 
     def toggle_night(self, event=None):
-        self.solar.toggle_day_night()
+        enabled = not self.solar.night
+        self.decorative_lights.set_night(enabled, redraw=False)
+        self.solar.set_night(enabled)
         self.update_interface()
 
 
@@ -522,7 +570,6 @@ class Application:
         self.solar.apply_ground_light()
 
         x, y, z = self.cafe.position
-
         self.cafe_label.set_position((x, y))
 
         self.cafe_label.set_3d_properties(
@@ -544,7 +591,13 @@ class Application:
     def on_key_press(self, event):
         key = event.key
 
-        if key == "n":
+        if key == "f11":
+            self.set_fullscreen(not self.is_fullscreen)
+
+        elif key == "escape":
+            self.set_fullscreen(False)
+
+        elif key == "n":
             self.toggle_night()
 
         elif key in [" ", "space"]:
@@ -573,7 +626,40 @@ class Application:
 
     def run(self):
         self.water.start()
+        # TkAgg creates and sizes its native window inside show(). Apply
+        # fullscreen after the event loop starts, then redraw the controls.
+        self._startup_timer = self.fig.canvas.new_timer(interval=250)
+        self._startup_timer.single_shot = True
+        self._startup_timer.add_callback(self._enter_initial_fullscreen)
+        self._startup_timer.start()
         plt.show()
+
+    def _enter_initial_fullscreen(self):
+        if not self.is_fullscreen:
+            self.set_fullscreen(True)
+        self.fig.canvas.draw()
+        return False
+
+    def set_fullscreen(self, enabled):
+        enabled = bool(enabled)
+        if enabled == getattr(self, "is_fullscreen", False):
+            return
+
+        manager = self.fig.canvas.manager
+        toggle = getattr(manager, "full_screen_toggle", None)
+        if callable(toggle):
+            toggle()
+            self.is_fullscreen = enabled
+        else:
+            window = getattr(manager, "window", None)
+            if window is None:
+                return
+            if enabled and hasattr(window, "showMaximized"):
+                window.showMaximized()
+            elif not enabled and hasattr(window, "showNormal"):
+                window.showNormal()
+            self.is_fullscreen = enabled
+        self.fig.canvas.draw_idle()
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@ def create_pavilion_roof():
 def create_tv():
     tv = Node(
         "Karaoke TV",
-        position=(0, 2.85, 1.45)
+        position=(0, -0.35, 0.85)
     )
 
     tv.add(
@@ -143,7 +143,7 @@ def create_tv():
             tv.add(
                 box(
                     0.44, 0.04, 0.42,
-                    "#24486B",
+                    "#7041A2",
                     position=(
                         -1.98 + col * 0.44,
                         -0.16,
