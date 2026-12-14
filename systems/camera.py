@@ -19,7 +19,9 @@ class CameraController:
 
 
     def reset(self):
-        half_area = AREA_SIZE / 2 + 1
+        # Keep a little breathing room around the perimeter so fence posts,
+        # trees, and corner ornaments stay inside the frame after orbiting.
+        half_area = AREA_SIZE / 2 + 3
 
         self.ax.set_xlim(-half_area, half_area)
         self.ax.set_ylim(-half_area, half_area)

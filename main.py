@@ -114,8 +114,8 @@ class Application:
 
     def enlarge_view(self):
         self.ax.set_box_aspect(
-            (46, 46, 13),
-            zoom=1.35
+            (50, 50, 13),
+            zoom=0.95
         )
 
 
@@ -625,18 +625,49 @@ class Application:
 
 
     def run(self):
+        self.fit_window_to_screen()
         self.water.start()
-        # TkAgg creates and sizes its native window inside show(). Apply
-        # fullscreen after the event loop starts, then redraw the controls.
-        self._startup_timer = self.fig.canvas.new_timer(interval=250)
-        self._startup_timer.single_shot = True
-        self._startup_timer.add_callback(self._enter_initial_fullscreen)
-        self._startup_timer.start()
+        self._layout_timer = self.fig.canvas.new_timer(interval=250)
+        self._layout_timer.single_shot = True
+        self._layout_timer.add_callback(self.apply_normal_window_geometry)
+        self._layout_timer.start()
         plt.show()
 
-    def _enter_initial_fullscreen(self):
-        if not self.is_fullscreen:
-            self.set_fullscreen(True)
+    def fit_window_to_screen(self):
+        manager = self.fig.canvas.manager
+        window = getattr(manager, "window", None)
+        if window is None or not all(hasattr(window, name) for name in (
+            "winfo_screenwidth", "winfo_screenheight", "geometry"
+        )):
+            return
+
+        screen_width = window.winfo_screenwidth()
+        screen_height = window.winfo_screenheight()
+        aspect = 15 / 9
+
+        width = min(
+            int(screen_width * 0.88),
+            int(screen_height * 0.82 * aspect)
+        )
+        height = int(width / aspect)
+        dpi = self.fig.dpi
+
+        self.fig.set_size_inches(
+            width / dpi,
+            height / dpi,
+            forward=True
+        )
+
+        x = max(0, (screen_width - width) // 2)
+        y = max(0, (screen_height - height) // 2 - 16)
+        self._normal_window_geometry = f"{width}x{height}+{x}+{y}"
+
+    def apply_normal_window_geometry(self):
+        window = getattr(self.fig.canvas.manager, "window", None)
+        if window is not None and hasattr(window, "geometry"):
+            window.geometry(self._normal_window_geometry)
+            if hasattr(window, "update_idletasks"):
+                window.update_idletasks()
         self.fig.canvas.draw()
         return False
 
